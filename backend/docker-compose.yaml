@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # --- INFRAESTRUCTURA ---
+  postgres_db:
+    image: postgres:14-alpine
+    container_name: postgres_db
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=admin
+      - POSTGRES_DB=sura_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:3.9-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  # --- BACKEND MICROSERVICES ---
+  servicio-clientes:
+    build: client-service # Asume que el Dockerfile está en esta carpeta
+    container_name: servicio-clientes
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres_db:5432/sura_db
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - postgres_db
+      - rabbitmq
+
+  servicio-integracion:
+    build: integration-sura.mock
+    container_name: servicio-integracion
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - rabbitmq
+
+  servicio-comunicaciones:
+    build: comunicaciones
+    container_name: servicio-comunicaciones
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - rabbitmq
+
+  servicio-reportes:
+    build: reportes
+    container_name: servicio-reportes
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres_db:5432/sura_db
+      - SPRING_RABBITMQ_HOST=rabbitmq
+    depends_on:
+      - postgres_db
+      - rabbitmq
+
+  api-gateway:
+    build: api-gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080" # El único puerto del backend que el frontend necesita conocer
+    environment:
+      # Spring Cloud Gateway usa esta propiedad para descubrir otros servicios de Docker
+      - SPRING_CLOUD_GATEWAY_DISCOVERY_LOCATOR_ENABLED=true 
+    depends_on:
+      - servicio-clientes
+      - servicio-reportes
+
+
+volumes:
+  postgres_data:

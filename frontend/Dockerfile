@@ -1,0 +1,14 @@
+# --- Etapa 1: El Constructor (Builder) ---
+FROM node:18-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+
+# --- Etapa 2: El Servidor Final (Server) ---
+FROM nginx:alpine
+# Copia los archivos desde la carpeta "dist" (el estándar de Vite)
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
